@@ -4,3 +4,12 @@ boomer
 nimble.develop
 nimble.paths
 nimbledeps
+
+# Windows executables
+*.exe
+
+# Build output
+/dist/
+
+# Development captures
+/src/boomer_capture.png
