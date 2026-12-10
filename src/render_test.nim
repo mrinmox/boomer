@@ -209,9 +209,25 @@ proc main() =
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3)
   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3)
 
+  # Create a borderless fullscreen window.
+  let monitor = glfwGetPrimaryMonitor()
+
+  if monitor == nil:
+    quit("Could not find primary monitor")
+
+  let videoMode = getVideoMode(monitor)
+
+  if videoMode == nil:
+    quit("Could not get monitor video mode")
+
+  var monitorX, monitorY: int32
+  getMonitorPos(monitor, addr monitorX, addr monitorY)
+
+  glfwWindowHint(GLFW_DECORATED, GLFW_FALSE)
+
   let window = glfwCreateWindow(
-    1000,
-    700,
+    videoMode.width,
+    videoMode.height,
     "Boomer - Windows Renderer",
     nil,
     nil
@@ -219,6 +235,9 @@ proc main() =
 
   if window == nil:
     quit("Window creation failed")
+
+  setWindowPos(window, monitorX, monitorY)
+
 
   makeContextCurrent(window)
 
@@ -426,12 +445,14 @@ proc main() =
   let flRadiusLocation = glGetUniformLocation(program, "flRadius")
   let mirrorLocation = glGetUniformLocation(program, "mirror")
 
-  var captureFrame = 0
 
-  var textureWidth = screenshot.image.width
-  var textureHeight = screenshot.image.height
   # Rendering loop
   while not windowShouldClose(window):
+    # Escape closes Boomer.
+    if getKey(window, GLFWKey(256)) == GLFW_PRESS:
+      setWindowShouldClose(window, true)
+
+
 
     glClearColor(
       0.1'f32,
@@ -474,67 +495,7 @@ proc main() =
 
     minusWasPressed = minusIsPressed
 
-    # Refresh desktop capture every 6 frames
-    captureFrame += 1
-
-    if captureFrame >= 6:
-      screenshot.refresh()
-
-      glBindTexture(GL_TEXTURE_2D, texture)
-
-      if screenshot.image.width != textureWidth or
-         screenshot.image.height != textureHeight:
-
-        textureWidth = screenshot.image.width
-        textureHeight = screenshot.image.height
-
-        # Update fullscreen-quad coordinates for the new desktop dimensions
-        let newWidth = GLfloat(textureWidth)
-        let newHeight = GLfloat(textureHeight)
-        vertices[4] = newWidth
-        vertices[8] = newWidth
-        vertices[9] = newHeight
-        vertices[13] = newHeight
-
-        glBindBuffer(GL_ARRAY_BUFFER, vbo)
-        glBufferData(
-          GL_ARRAY_BUFFER,
-          vertices.len * sizeof(GLfloat),
-          unsafeAddr vertices[0],
-          GL_STATIC_DRAW
-        )
-
-        # Reallocate texture for the new desktop resolution
-        glTexImage2D(
-          GL_TEXTURE_2D,
-          0,
-          GLint(GL_RGBA),
-          GLsizei(textureWidth),
-          GLsizei(textureHeight),
-          0,
-          GL_BGRA,
-          GL_UNSIGNED_BYTE,
-          screenshot.image.pixelData()
-        )
-
-        echo "Desktop resolution changed: ",
-          textureWidth, " x ", textureHeight
-
-      else:
-        # Update existing texture
-        glTexSubImage2D(
-          GL_TEXTURE_2D,
-          0,
-          0,
-          0,
-          GLsizei(textureWidth),
-          GLsizei(textureHeight),
-          GL_BGRA,
-          GL_UNSIGNED_BYTE,
-          screenshot.image.pixelData()
-        )
-
-      captureFrame = 0
+    
 
     # Update camera
     let dt = 1.0 / 60.0
@@ -590,7 +551,7 @@ proc main() =
       currentWindowSize
     )
 
-       # Apply desktop boundaries
+    # Apply desktop boundaries
     camera.constrainToImage(
       screenshot.image,
       currentWindowSize
